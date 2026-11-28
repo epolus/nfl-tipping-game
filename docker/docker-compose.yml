@@ -4,6 +4,7 @@ services:
   db:
     container_name: nfl-tipping-db
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: nfl
       POSTGRES_PASSWORD: nflsecret
@@ -18,6 +19,7 @@ services:
 
   api:
     container_name: nfl-tipping-api
+    restart: unless-stopped
     build:
       context: ..
       dockerfile: docker/Dockerfile.api
@@ -34,6 +36,7 @@ services:
 
   web:
     container_name: nfl-tipping-web
+    restart: unless-stopped
     build:
       context: ..
       dockerfile: docker/Dockerfile.web
