@@ -148,7 +148,7 @@ export const api = {
       body: JSON.stringify({ currentPassword, newPassword }),
     }),
 
-  me: () => request<{ user: User }>('/api/me'),
+  me: () => request<{ user: User | null }>('/api/me'),
 
   getGames: (week?: number, season?: number) => {
     const params = new URLSearchParams();

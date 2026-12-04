@@ -10,7 +10,8 @@ import standingsRoutes from './routes/standings';
 import newsRoutes from './routes/news';
 import adminRoutes from './routes/admin';
 import { startScheduler } from './jobs/scheduler';
-import { requireAuth, AuthRequest } from './middleware/auth';
+import { AuthRequest } from './middleware/auth';
+import { COOKIE_NAME, verifyToken } from './lib/jwt';
 import { prisma } from './lib/prisma';
 import { sanitizeUser } from './lib/sanitize';
 
@@ -33,13 +34,26 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/me', requireAuth, async (req: AuthRequest, res) => {
-  const user = await prisma.user.findUnique({ where: { id: req.user!.userId } });
-  if (!user || !user.isActive) {
-    res.status(401).json({ error: 'User not found or inactive' });
+// Session probe: always 200 so unauthenticated page loads don't spam the
+// browser console with a failed GET /api/me (browsers log non-2xx fetch).
+app.get('/api/me', async (req: AuthRequest, res) => {
+  const token = req.cookies?.[COOKIE_NAME];
+  if (!token) {
+    res.json({ user: null });
     return;
   }
-  res.json({ user: sanitizeUser(user) });
+
+  try {
+    const payload = verifyToken(token);
+    const user = await prisma.user.findUnique({ where: { id: payload.userId } });
+    if (!user || !user.isActive) {
+      res.json({ user: null });
+      return;
+    }
+    res.json({ user: sanitizeUser(user) });
+  } catch {
+    res.json({ user: null });
+  }
 });
 
 app.use('/api/auth', authRoutes);
