@@ -8,6 +8,10 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
+      // Avoid virtual:pwa-register's dynamic workbox-window import — Vite 8.4
+      // can leave a broken `__VITE_PRELOAD__` marker (`[]` + hash) in the
+      // production bundle, which blank-screens the app with a SyntaxError.
+      injectRegister: 'script',
       registerType: 'autoUpdate',
       includeAssets: ['icons/apple-touch-icon.png', 'icons/icon.svg'],
       manifest: {
