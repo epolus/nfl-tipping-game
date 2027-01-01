@@ -9,26 +9,26 @@ const router = Router();
 router.get('/weeks', requireAuth, async (req: AuthRequest, res: Response) => {
   const seasonParam = req.query.season ? parseInt(req.query.season as string, 10) : undefined;
 
-  const latestGame = await prisma.game.findFirst({
-    orderBy: [{ season: 'desc' }, { week: 'desc' }],
-  });
+  const latestGame = await prisma.orm.public.Game.orderBy([
+    (g) => g.season.desc(),
+    (g) => g.week.desc(),
+  ]).first();
 
   const season = seasonParam ?? latestGame?.season ?? new Date().getFullYear();
 
-  const weekRows = await prisma.game.findMany({
-    where: { season },
-    select: { week: true },
-    distinct: ['week'],
-    orderBy: { week: 'asc' },
-  });
+  const weekRows = await prisma.orm.public.Game.where({ season })
+    .select('week')
+    .distinct('week')
+    .orderBy((g) => g.week.asc())
+    .all();
 
   const weeks = weekRows.map((r) => r.week);
 
   // Default week: latest week with a non-final game, else the latest week in the season
-  const activeGame = await prisma.game.findFirst({
-    where: { season, status: { in: ['SCHEDULED', 'LIVE'] } },
-    orderBy: { week: 'asc' },
-  });
+  const activeGame = await prisma.orm.public.Game.where({ season })
+    .where((g) => g.status.in(['SCHEDULED', 'LIVE']))
+    .orderBy((g) => g.week.asc())
+    .first();
   const currentWeek =
     activeGame?.week ??
     (latestGame?.season === season ? latestGame.week : weeks[weeks.length - 1] ?? 1);
@@ -44,9 +44,10 @@ router.get('/', requireAuth, async (req: AuthRequest, res: Response) => {
   let targetSeason = season;
 
   if (targetWeek === undefined || targetSeason === undefined) {
-    const latest = await prisma.game.findFirst({
-      orderBy: [{ season: 'desc' }, { week: 'desc' }],
-    });
+    const latest = await prisma.orm.public.Game.orderBy([
+      (g) => g.season.desc(),
+      (g) => g.week.desc(),
+    ]).first();
     if (latest) {
       targetWeek = targetWeek ?? latest.week;
       targetSeason = targetSeason ?? latest.season;
@@ -56,21 +57,18 @@ router.get('/', requireAuth, async (req: AuthRequest, res: Response) => {
     }
   }
 
-  const games = await prisma.game.findMany({
-    where: { week: targetWeek, season: targetSeason },
-    include: {
-      homeTeam: true,
-      awayTeam: true,
-      winnerTeam: true,
-    },
-    orderBy: { kickoff: 'asc' },
-  });
+  const games = await prisma.orm.public.Game.where({ week: targetWeek, season: targetSeason })
+    .include('homeTeam')
+    .include('awayTeam')
+    .include('winnerTeam')
+    .orderBy((g) => g.kickoff.asc())
+    .all();
 
   res.json({ games, week: targetWeek, season: targetSeason });
 });
 
 router.get('/:id/recap', requireAuth, async (req: AuthRequest, res: Response) => {
-  const game = await prisma.game.findUnique({ where: { id: routeParam(req.params.id) } });
+  const game = await prisma.orm.public.Game.whereUnique({ id: routeParam(req.params.id) }).first();
   if (!game) {
     res.status(404).json({ error: 'Game not found' });
     return;

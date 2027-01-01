@@ -60,9 +60,11 @@ docker compose -f docker/docker-compose.yml up db -d
 # API
 cp .env.example .env
 cd apps/api
-npx prisma migrate dev
-npx prisma db seed
+npx prisma contract emit
+npx prisma db migrate
+npx tsx prisma/seed.ts
 npm run dev
+
 
 # Web (separate terminal)
 cd apps/web

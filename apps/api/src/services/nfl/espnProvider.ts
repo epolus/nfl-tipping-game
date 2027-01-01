@@ -1,5 +1,5 @@
-import { GameStatus } from '@prisma/client';
-import { NflDataProvider, NflGameData } from './types';
+import { GameStatus, NflDataProvider, NflGameData } from './types';
+
 
 interface EspnTeam {
   id?: string;

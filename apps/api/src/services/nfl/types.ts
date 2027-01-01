@@ -1,4 +1,12 @@
-import { GameStatus } from '@prisma/client';
+export const GameStatus = {
+  SCHEDULED: 'SCHEDULED',
+  LIVE: 'LIVE',
+  FINAL: 'FINAL',
+} as const;
+
+export type GameStatus = (typeof GameStatus)[keyof typeof GameStatus];
+
+
 
 export interface NflGameData {
   externalId: string;

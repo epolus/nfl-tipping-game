@@ -32,7 +32,8 @@ export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction
 
 export async function requirePlayer(req: AuthRequest, res: Response, next: NextFunction) {
   requireAuth(req, res, async () => {
-    const user = await prisma.user.findUnique({ where: { id: req.user!.userId } });
+    const user = await prisma.orm.public.User.whereUnique({ id: req.user!.userId }).first();
+
     if (!user || !user.isActive) {
       res.status(401).json({ error: 'User not found or inactive' });
       return;

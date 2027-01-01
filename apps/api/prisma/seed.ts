@@ -1,15 +1,6 @@
 import 'dotenv/config';
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
 import bcrypt from 'bcrypt';
-
-const connectionString = process.env.DATABASE_URL;
-if (!connectionString) {
-  throw new Error('DATABASE_URL is not set');
-}
-
-const adapter = new PrismaPg({ connectionString });
-const prisma = new PrismaClient({ adapter });
+import { db } from '../src/lib/db';
 
 async function main() {
   const email = process.env.ADMIN_EMAIL;
@@ -20,20 +11,18 @@ async function main() {
     return;
   }
 
-  const existing = await prisma.user.findUnique({ where: { email } });
+  const existing = await db.orm.public.User.where({ email }).first();
   if (existing) {
     console.log(`Admin user already exists: ${email}`);
     return;
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  await prisma.user.create({
-    data: {
-      email,
-      passwordHash,
-      displayName: 'Admin',
-      isAdmin: true,
-    },
+  await db.orm.public.User.create({
+    email,
+    passwordHash,
+    displayName: 'Admin',
+    isAdmin: true,
   });
   console.log(`Created admin user: ${email}`);
 }
@@ -43,4 +32,4 @@ main()
     console.error(e);
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => db.close());

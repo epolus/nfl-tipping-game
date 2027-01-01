@@ -16,7 +16,8 @@ router.post('/login', loginRateLimiter, async (req, res: Response) => {
     return;
   }
 
-  const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+  const user = await prisma.orm.public.User.where({ email: email.toLowerCase() }).first();
+
   if (!user || !user.isActive) {
     res.status(401).json({ error: 'Invalid credentials' });
     return;
@@ -56,7 +57,8 @@ router.post('/change-password', requireAuth, async (req: AuthRequest, res: Respo
     return;
   }
 
-  const user = await prisma.user.findUnique({ where: { id: req.user!.userId } });
+  const user = await prisma.orm.public.User.whereUnique({ id: req.user!.userId }).first();
+
   if (!user || !user.isActive) {
     res.status(401).json({ error: 'User not found or inactive' });
     return;
@@ -69,10 +71,8 @@ router.post('/change-password', requireAuth, async (req: AuthRequest, res: Respo
   }
 
   const passwordHash = await bcrypt.hash(newPassword, 12);
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash },
-  });
+  await prisma.orm.public.User.whereUnique({ id: user.id }).updateFirst({ passwordHash });
+
 
   res.json({ ok: true });
 });

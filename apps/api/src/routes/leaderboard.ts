@@ -7,26 +7,26 @@ const router = Router();
 router.get('/', requireAuth, async (req, res: Response) => {
   const season = req.query.season
     ? parseInt(req.query.season as string, 10)
-    : (await prisma.game.findFirst({ orderBy: { season: 'desc' } }))?.season ??
+    : (await prisma.orm.public.Game.orderBy((g) => g.season.desc()).first())?.season ??
       new Date().getFullYear();
 
-  const users = await prisma.user.findMany({
-    where: { isActive: true, isAdmin: false },
-    select: { id: true, displayName: true, email: true },
-  });
+  const users = await prisma.orm.public.User.where({ isActive: true, isAdmin: false })
+    .select('id', 'displayName', 'email')
+    .all();
 
-  const finalGames = await prisma.game.findMany({
-    where: { season, status: 'FINAL', winnerTeamId: { not: null } },
-    select: { id: true, week: true, winnerTeamId: true },
-  });
+  const finalGames = await prisma.orm.public.Game.where({ season, status: 'FINAL' })
+    .where((g) => g.winnerTeamId.isNotNull())
+    .select('id', 'week', 'winnerTeamId')
+    .all();
 
-  const tips = await prisma.tip.findMany({
-    where: {
-      userId: { in: users.map((u) => u.id) },
-      gameId: { in: finalGames.map((g) => g.id) },
-    },
-    select: { userId: true, gameId: true, pickedTeamId: true },
-  });
+  const userIds = users.map((u) => u.id);
+  const gameIds = finalGames.map((g) => g.id);
+  const tips =
+    userIds.length === 0 || gameIds.length === 0
+      ? []
+      : await prisma.orm.public.Tip.where((t) => t.userId.in(userIds) && t.gameId.in(gameIds))
+          .select('userId', 'gameId', 'pickedTeamId')
+          .all();
 
   const gameMap = new Map(finalGames.map((g) => [g.id, g]));
   const userStats = new Map<

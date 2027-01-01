@@ -9,37 +9,37 @@ function isGameLocked(kickoff: Date): boolean {
   return new Date() >= kickoff;
 }
 
+function withGameDetails() {
+  return prisma.orm.public.Tip.include('pickedTeam').include('game', (game) =>
+    game.include('homeTeam').include('awayTeam').include('winnerTeam')
+  );
+}
+
 router.get('/me', requireAuth, async (req: AuthRequest, res: Response) => {
   const userId = req.user!.userId;
   const week = req.query.week ? parseInt(req.query.week as string, 10) : undefined;
 
-  const where: { userId: string; game?: { week?: number; season?: number } } = { userId };
+  let query = prisma.orm.public.Tip.where({ userId });
 
   if (week !== undefined) {
     const season = req.query.season
       ? parseInt(req.query.season as string, 10)
-      : (await prisma.game.findFirst({ orderBy: { season: 'desc' } }))?.season ??
+      : (await prisma.orm.public.Game.orderBy((g) => g.season.desc()).first())?.season ??
         new Date().getFullYear();
-    where.game = { week, season };
+    query = query.where((t) => t.game.some((g) => g.week.eq(week) && g.season.eq(season)));
   }
 
-  const tips = await prisma.tip.findMany({
-    where,
-    include: {
-      game: {
-        include: { homeTeam: true, awayTeam: true, winnerTeam: true },
-      },
-      pickedTeam: true,
-    },
-    orderBy: { game: { kickoff: 'desc' } },
-  });
+  const tips = await query
+    .include('pickedTeam')
+    .include('game', (game) => game.include('homeTeam').include('awayTeam').include('winnerTeam'))
+    .orderBy((t) => t.game.kickoff.desc())
+    .all();
 
   const enriched = tips.map((tip) => ({
     ...tip,
-    isCorrect:
-      tip.game.status === 'FINAL' && tip.game.winnerTeamId === tip.pickedTeamId,
+    isCorrect: tip.game?.status === 'FINAL' && tip.game.winnerTeamId === tip.pickedTeamId,
     pointsEarned:
-      tip.game.status === 'FINAL' && tip.game.winnerTeamId === tip.pickedTeamId ? 1 : 0,
+      tip.game?.status === 'FINAL' && tip.game.winnerTeamId === tip.pickedTeamId ? 1 : 0,
   }));
 
   res.json({ tips: enriched });
@@ -54,10 +54,10 @@ router.post('/', requirePlayer, async (req: AuthRequest, res: Response) => {
     return;
   }
 
-  const game = await prisma.game.findUnique({
-    where: { id: gameId },
-    include: { homeTeam: true, awayTeam: true },
-  });
+  const game = await prisma.orm.public.Game.whereUnique({ id: gameId })
+    .include('homeTeam')
+    .include('awayTeam')
+    .first();
 
   if (!game) {
     res.status(404).json({ error: 'Game not found' });
@@ -74,18 +74,14 @@ router.post('/', requirePlayer, async (req: AuthRequest, res: Response) => {
     return;
   }
 
-  const existing = await prisma.tip.findUnique({
-    where: { userId_gameId: { userId, gameId } },
-  });
+  const existing = await prisma.orm.public.Tip.where({ userId, gameId }).first();
   if (existing) {
     res.status(409).json({ error: 'Tip already exists — use PUT to update' });
     return;
   }
 
-  const tip = await prisma.tip.create({
-    data: { userId, gameId, pickedTeamId },
-    include: { pickedTeam: true, game: { include: { homeTeam: true, awayTeam: true } } },
-  });
+  const created = await prisma.orm.public.Tip.create({ userId, gameId, pickedTeamId });
+  const tip = await withGameDetails().whereUnique({ id: created.id }).first();
   res.status(201).json({ tip });
 });
 
@@ -99,10 +95,7 @@ router.put('/:id', requirePlayer, async (req: AuthRequest, res: Response) => {
     return;
   }
 
-  const tip = await prisma.tip.findUnique({
-    where: { id },
-    include: { game: true },
-  });
+  const tip = await prisma.orm.public.Tip.whereUnique({ id }).include('game').first();
 
   if (!tip || tip.userId !== userId) {
     res.status(404).json({ error: 'Tip not found' });
@@ -119,11 +112,8 @@ router.put('/:id', requirePlayer, async (req: AuthRequest, res: Response) => {
     return;
   }
 
-  const updated = await prisma.tip.update({
-    where: { id },
-    data: { pickedTeamId },
-    include: { pickedTeam: true, game: { include: { homeTeam: true, awayTeam: true } } },
-  });
+  await prisma.orm.public.Tip.whereUnique({ id }).updateFirst({ pickedTeamId });
+  const updated = await withGameDetails().whereUnique({ id }).first();
   res.json({ tip: updated });
 });
 

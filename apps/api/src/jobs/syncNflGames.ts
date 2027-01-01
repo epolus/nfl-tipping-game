@@ -20,24 +20,23 @@ export interface SyncResult {
 }
 
 async function upsertTeam(abbreviation: string, name: string, logoUrl: string | null) {
-  return prisma.team.upsert({
-    where: { nflAbbreviation: abbreviation },
+  return prisma.orm.public.Team.upsert({
     create: { nflAbbreviation: abbreviation, name, logoUrl },
     update: { name, logoUrl },
+    conflictOn: ['nflAbbreviation'],
   });
 }
 
 async function upsertGame(data: NflGameData, homeTeamId: string, awayTeamId: string) {
-  const existing = await prisma.game.findUnique({
-    where: { externalId: data.externalId },
-    include: { tips: { take: 1 } },
-  });
+  const existing = await prisma.orm.public.Game.where({ externalId: data.externalId })
+    .include('tips', (tips) => tips.limit(1))
+    .first();
 
   let winnerTeamId: string | null = null;
   if (data.winnerAbbreviation) {
-    const winner = await prisma.team.findUnique({
-      where: { nflAbbreviation: data.winnerAbbreviation },
-    });
+    const winner = await prisma.orm.public.Team.where({
+      nflAbbreviation: data.winnerAbbreviation,
+    }).first();
     winnerTeamId = winner?.id ?? null;
   }
 
@@ -45,41 +44,38 @@ async function upsertGame(data: NflGameData, homeTeamId: string, awayTeamId: str
     existing && existing.tips.length > 0 ? {} : { kickoff: data.kickoff };
 
   if (existing) {
-    return prisma.game.update({
-      where: { externalId: data.externalId },
-      data: {
-        week: data.week,
-        season: data.season,
-        ...kickoffUpdate,
-        homeScore: data.homeScore,
-        awayScore: data.awayScore,
-        homeRecord: data.homeRecord,
-        awayRecord: data.awayRecord,
-        status: data.status,
-        winnerTeamId,
-      },
-    });
-  }
-
-  return prisma.game.create({
-    data: {
-      externalId: data.externalId,
+    return prisma.orm.public.Game.where({ externalId: data.externalId }).updateFirst({
       week: data.week,
       season: data.season,
-      kickoff: data.kickoff,
-      homeTeamId,
-      awayTeamId,
+      ...kickoffUpdate,
       homeScore: data.homeScore,
       awayScore: data.awayScore,
       homeRecord: data.homeRecord,
       awayRecord: data.awayRecord,
       status: data.status,
       winnerTeamId,
-    },
+    });
+  }
+
+  return prisma.orm.public.Game.create({
+    externalId: data.externalId,
+    week: data.week,
+    season: data.season,
+    kickoff: data.kickoff,
+    homeTeamId,
+    awayTeamId,
+    homeScore: data.homeScore,
+    awayScore: data.awayScore,
+    homeRecord: data.homeRecord,
+    awayRecord: data.awayRecord,
+    status: data.status,
+    winnerTeamId,
   });
 }
 
-async function processGames(games: NflGameData[]): Promise<Pick<SyncResult, 'teamsUpserted' | 'gamesUpserted' | 'fetched'>> {
+async function processGames(
+  games: NflGameData[]
+): Promise<Pick<SyncResult, 'teamsUpserted' | 'gamesUpserted' | 'fetched'>> {
   let teamsUpserted = 0;
   let gamesUpserted = 0;
 
@@ -88,12 +84,12 @@ async function processGames(games: NflGameData[]): Promise<Pick<SyncResult, 'tea
     await upsertTeam(gameData.awayAbbreviation, gameData.awayName, gameData.awayLogoUrl);
     teamsUpserted += 2;
 
-    const homeTeam = await prisma.team.findUnique({
-      where: { nflAbbreviation: gameData.homeAbbreviation },
-    });
-    const awayTeam = await prisma.team.findUnique({
-      where: { nflAbbreviation: gameData.awayAbbreviation },
-    });
+    const homeTeam = await prisma.orm.public.Team.where({
+      nflAbbreviation: gameData.homeAbbreviation,
+    }).first();
+    const awayTeam = await prisma.orm.public.Team.where({
+      nflAbbreviation: gameData.awayAbbreviation,
+    }).first();
 
     if (!homeTeam || !awayTeam) continue;
 

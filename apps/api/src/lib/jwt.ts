@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { User } from '@prisma/client';
+import type { Models } from '../prisma/contract.d';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
 const COOKIE_NAME = 'nfl_tipping_token';
@@ -11,7 +11,9 @@ export interface JwtPayload {
   isAdmin: boolean;
 }
 
-export function signToken(user: Pick<User, 'id' | 'email' | 'isAdmin'>): string {
+type UserIdentity = Pick<Models.public_User, 'id' | 'email' | 'isAdmin'>;
+
+export function signToken(user: UserIdentity): string {
   return jwt.sign(
     { userId: user.id, email: user.email, isAdmin: user.isAdmin } satisfies JwtPayload,
     JWT_SECRET,

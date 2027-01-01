@@ -45,7 +45,8 @@ app.get('/api/me', async (req: AuthRequest, res) => {
 
   try {
     const payload = verifyToken(token);
-    const user = await prisma.user.findUnique({ where: { id: payload.userId } });
+    const user = await prisma.orm.public.User.whereUnique({ id: payload.userId }).first();
+
     if (!user || !user.isActive) {
       res.json({ user: null });
       return;

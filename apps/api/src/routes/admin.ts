@@ -11,9 +11,10 @@ const router = Router();
 router.use(requireAdmin);
 
 router.get('/users', async (_req, res: Response) => {
-  const users = await prisma.user.findMany({ orderBy: { createdAt: 'desc' } });
+  const users = await prisma.orm.public.User.orderBy((u) => u.createdAt.desc()).all();
   res.json({ users: users.map(sanitizeUser) });
 });
+
 
 router.post('/users', async (req, res: Response) => {
   const { email, displayName, password } = req.body;
@@ -22,20 +23,20 @@ router.post('/users', async (req, res: Response) => {
     return;
   }
 
-  const existing = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+  const existing = await prisma.orm.public.User.where({ email: email.toLowerCase() }).first();
+
   if (existing) {
     res.status(409).json({ error: 'Email already in use' });
     return;
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const user = await prisma.user.create({
-    data: {
-      email: email.toLowerCase(),
-      displayName,
-      passwordHash,
-    },
+  const user = await prisma.orm.public.User.create({
+    email: email.toLowerCase(),
+    displayName,
+    passwordHash,
   });
+
   res.status(201).json({ user: sanitizeUser(user) });
 });
 
@@ -43,20 +44,31 @@ router.patch('/users/:id', async (req, res: Response) => {
   const id = routeParam(req.params.id);
   const { displayName, password, isActive, isAdmin } = req.body;
 
-  const user = await prisma.user.findUnique({ where: { id } });
+  const user = await prisma.orm.public.User.whereUnique({ id }).first();
+
   if (!user) {
     res.status(404).json({ error: 'User not found' });
     return;
   }
 
-  const data: Record<string, unknown> = {};
+  const data: {
+    displayName?: string;
+    isActive?: boolean;
+    isAdmin?: boolean;
+    passwordHash?: string;
+  } = {};
   if (displayName !== undefined) data.displayName = displayName;
   if (isActive !== undefined) data.isActive = isActive;
   if (isAdmin !== undefined) data.isAdmin = isAdmin;
   if (password) data.passwordHash = await bcrypt.hash(password, 12);
 
-  const updated = await prisma.user.update({ where: { id }, data });
+  const updated = await prisma.orm.public.User.whereUnique({ id }).updateFirst(data);
+  if (!updated) {
+    res.status(404).json({ error: 'User not found' });
+    return;
+  }
   res.json({ user: sanitizeUser(updated) });
+
 });
 
 router.post('/sync-games', async (_req, res: Response) => {
