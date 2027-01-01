@@ -141,9 +141,53 @@ async function syncAllSeasonWeeks(season?: number): Promise<SyncResult> {
   };
 }
 
+async function unfinishedPastWeeks(): Promise<Array<{ season: number; week: number }>> {
+  const pending = await prisma.orm.public.Game.where((g) => g.status.in(['SCHEDULED', 'LIVE'])).all();
+  const now = Date.now();
+  const weeks = new Map<string, { season: number; week: number }>();
+
+  for (const game of pending) {
+    if (new Date(game.kickoff).getTime() > now) continue;
+    weeks.set(`${game.season}:${game.week}`, { season: game.season, week: game.week });
+  }
+
+  return [...weeks.values()].sort((a, b) => a.season - b.season || a.week - b.week);
+}
+
+async function syncCurrentAndCatchUp(): Promise<SyncResult> {
+  const current = await syncSingleWeek();
+  const staleWeeks = await unfinishedPastWeeks();
+
+  let teamsUpserted = current.teamsUpserted;
+  let gamesUpserted = current.gamesUpserted;
+  let fetched = current.fetched;
+  let weeksSynced = 1;
+
+  for (const { season, week } of staleWeeks) {
+    const result = await syncSingleWeek(week, season);
+    teamsUpserted += result.teamsUpserted;
+    gamesUpserted += result.gamesUpserted;
+    fetched += result.fetched;
+    weeksSynced += 1;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+
+  return {
+    ok: true,
+    teamsUpserted,
+    gamesUpserted,
+    fetched,
+    weeksSynced,
+    season: current.season,
+  };
+}
+
 export async function syncNflGames(options?: SyncOptions): Promise<SyncResult> {
   if (options?.allWeeks) {
     return syncAllSeasonWeeks(options.season);
   }
-  return syncSingleWeek(options?.week, options?.season);
+  if (options?.week != null || options?.season != null) {
+    return syncSingleWeek(options.week, options.season);
+  }
+  return syncCurrentAndCatchUp();
 }

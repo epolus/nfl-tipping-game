@@ -26,7 +26,7 @@ router.get('/me', requireAuth, async (req: AuthRequest, res: Response) => {
       ? parseInt(req.query.season as string, 10)
       : (await prisma.orm.public.Game.orderBy((g) => g.season.desc()).first())?.season ??
         new Date().getFullYear();
-    query = query.where((t) => t.game.some((g) => g.week.eq(week) && g.season.eq(season)));
+    query = query.where((t) => t.game.some({ week, season }));
   }
 
   const tips = await query

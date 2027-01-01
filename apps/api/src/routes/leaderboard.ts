@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { and } from '@prisma/orm-postgres/orm-client';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 
@@ -24,7 +25,9 @@ router.get('/', requireAuth, async (req, res: Response) => {
   const tips =
     userIds.length === 0 || gameIds.length === 0
       ? []
-      : await prisma.orm.public.Tip.where((t) => t.userId.in(userIds) && t.gameId.in(gameIds))
+      : await prisma.orm.public.Tip.where((t) =>
+          and(t.userId.in(userIds), t.gameId.in(gameIds))
+        )
           .select('userId', 'gameId', 'pickedTeamId')
           .all();
 
