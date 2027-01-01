@@ -34,7 +34,7 @@
     "@types/node": "^26.6.12",
     "@types/node-cron": "^4.6.0",
     "@types/pg": "^8.15.5",
-    "prisma": "^7.10.0",
+    "prisma": "^8.0.1",
     "typescript": "^7.1.2"
   }
 }
